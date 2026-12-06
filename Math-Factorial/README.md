@@ -1,6 +1,6 @@
 # Math::Factorial
 
-Exact factorials, fast on every engine, with a cache you can turn on. On
+Exact factorials, fast on every engine, with a cache you can ask for. On
 **Raku++** the engine's own product tree does the multiplying; everywhere else
 (Rakudo, mutsu, any other engine) the module does it in pure Raku. No
 dependencies. The same program runs on all of them.
@@ -13,12 +13,10 @@ use Math::Factorial;
 say factorial(20);              # 2432902008176640000
 say factorial(100_000).chars;   # 456574
 
-factorial-cache(True);          # from now on, keep every answer
-factorial(50_000);              # computed and kept
-factorial(50_010);              # 50000! times ten numbers
-factorial(49_990);              # 50000! divided by ten numbers (Raku++)
-say factorial-cached();         # (49990 50000 50010)
-factorial-cache(False);         # stop, and let the memory go
+factorial(50_000, :cache);      # computed and kept
+factorial(50_010, :cache);      # 50000! times ten numbers
+factorial(49_990, :cache);      # 50000! divided by ten numbers (Raku++)
+factorial-cache-clear();        # let the memory go
 
 say factorial-backend();        # 'core' on Raku++, 'raku' elsewhere
 ```
@@ -27,17 +25,10 @@ say factorial-backend();        # 'core' on Raku++, 'raku' elsewhere
 
 | routine | does |
 |---|---|
-| `factorial(Int:D $n, :$cache)` | `$n!` as an `Int`; a negative `$n` fails with `X::OutOfRange` |
-| `factorial-cache()` | whether the cache is on |
-| `factorial-cache(True)` | turns it on |
-| `factorial-cache(False)` | turns it off **and empties it** |
-| `factorial-cache-clear()` | empties it, and leaves it on or off |
-| `factorial-cached()` | the `n` whose `n!` is held, smallest first |
+| `factorial(Int:D $n)` | `$n!` as an `Int`; a negative `$n` fails with `X::OutOfRange` |
+| `factorial(Int:D $n, :cache)` | the same, kept, and built from what is already kept |
+| `factorial-cache-clear()` | empties the cache |
 | `factorial-backend()` | `'core'` (the engine's `[*]`) or `'raku'` (this module's tree) |
-
-`:cache` on one call overrides the switch for that call: `factorial($n,
-:cache)` uses and fills the cache while it is off, `factorial($n, :!cache)`
-leaves it alone while it is on.
 
 ## Why it is fast
 
@@ -85,9 +76,8 @@ Raku++ does that step in 6 ms, because it stores big integers in decimal.
 
 ## The cache
 
-Off by default, because a factorial is big: `100000!` is 190 kB, and a cache
-of them is memory the program did not ask for. When it is on, every answer is
-kept, and a new one is built from the nearest kept answer instead of from 1:
+`factorial($n, :cache)` keeps its answer, and builds it from the nearest
+answer already kept instead of from 1:
 
 - from the **nearest one below**, `m!`, as `m! × (m+1)⋯n`;
 - from the **nearest one above**, `M!`, as `M! ÷ (n+1)⋯M`, on Raku++ only and
@@ -96,6 +86,10 @@ kept, and a new one is built from the nearest kept answer instead of from 1:
   On Rakudo dividing a big `Int` costs about the same whatever it is divided
   by — 3 s for `300000!`, ten times computing it — so there it is never taken.
   Nor on mutsu, or any engine not measured: only Raku++ divides.
+
+A call without `:cache` neither reads the cache nor adds to it. That is the
+default because a factorial is big: `100000!` is 190 kB, and what is kept
+stays until `factorial-cache-clear()` empties the cache.
 
 With `300000!` held:
 

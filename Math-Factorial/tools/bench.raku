@@ -11,10 +11,9 @@ my @n = @*ARGS ?? @*ARGS».Int !! (10_000, 100_000, 300_000);
 for @n -> $n {
     say sprintf '%8d!  plain %s', $n, ms { factorial($n) };
 }
-factorial-cache(True);
 my $n = @n.max;
-say "cache on, $n:";
-say '  first     ', ms { factorial($n) };
-say '  again     ', ms { factorial($n) };
-say "  {$n + 1000}     ", ms({ factorial($n + 1000) }), '  (from the kept one)';
-say "  {$n - 100}     ", ms({ factorial($n - 100) }), '  (from the kept one)';
+say ":cache, $n:";
+say '  first     ', ms { factorial($n, :cache) };
+say '  again     ', ms { factorial($n, :cache) };
+say "  {$n + 1000}     ", ms({ factorial($n + 1000, :cache) }), '  (from the kept one)';
+say "  {$n - 100}     ", ms({ factorial($n - 100, :cache) }), '  (from the kept one)';

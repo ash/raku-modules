@@ -2,7 +2,7 @@
 
 =head1 Math::Factorial
 
-Exact factorials, fast on every engine, with a cache you can turn on. No
+Exact factorials, fast on every engine, with a cache you can ask for. No
 dependencies.
 
 =head2 Synopsis
@@ -12,12 +12,10 @@ dependencies.
     say factorial(20);              # 2432902008176640000
     say factorial(100_000).chars;   # 456574
 
-    factorial-cache(True);          # from now on, keep every answer
-    factorial(50_000);              # computed and kept
-    factorial(50_010);              # 50000! times ten numbers
-    factorial(49_990);              # 50000! divided by ten (Raku++)
-    say factorial-cached();         # (49990 50000 50010)
-    factorial-cache(False);         # stop, and let the memory go
+    factorial(50_000, :cache);      # computed and kept
+    factorial(50_010, :cache);      # 50000! times ten numbers
+    factorial(49_990, :cache);      # 50000! divided by ten (Raku++)
+    factorial-cache-clear();        # let the memory go
 
     say factorial-backend();        # 'core' on Raku++, 'raku' elsewhere
 
@@ -37,9 +35,8 @@ C<0!> to C<20!> come from a table on every engine.
 
 =head2 The cache
 
-Off by default, because a factorial is big: C<100000!> is 190 kB, and a cache
-of them is memory the program did not ask for. When it is on, every answer is
-kept, and a new one is built from the nearest kept answer rather than from 1:
+C<factorial($n, :cache)> keeps its answer, and builds it from the nearest
+answer already kept rather than from 1:
 
 =item from the B<nearest one below>, C<m!>, as C<m! × (m+1)⋯n>;
 =item from the B<nearest one above>, C<M!>, as C<M! ÷ (n+1)⋯M>, when C<M> is
@@ -48,11 +45,12 @@ so it is taken only when C<M - n> is under a sixty-fourth of C<n - m> and a
 thousandth of C<n>; on Rakudo dividing a big C<Int> costs ten times computing
 it, so there it is never taken.
 
-C<factorial($n, :cache)> uses and fills the cache for one call while it is
-off; C<factorial($n, :!cache)> leaves it alone for one call while it is on.
+A call without C<:cache> neither reads the cache nor adds to it. It is off by
+default because a factorial is big: C<100000!> is 190 kB. What is kept stays
+until C<factorial-cache-clear()> empties the cache.
 
-Lookups and insertions are under a lock, so the cache can be shared by
-threads; the multiplications run outside it.
+Lookups and insertions are under a lock, so threads can share the cache; the
+multiplications run outside it.
 
 =end pod
 
@@ -111,7 +109,6 @@ sub range-product(Int:D $lo, Int:D $hi --> Int:D) {
 # The cache: n => n!, and the n's in order, for finding neighbours.
 my %held;
 my Int @order;
-my Bool $caching = False;
 my $lock = Lock.new;
 
 # The index of the first element of @order that is > $n.
@@ -167,7 +164,7 @@ sub from-cache(Int:D $n --> Int:D) {
     $f
 }
 
-our sub factorial(Int:D $n, Bool :$cache = $caching --> Int:D) is export {
+our sub factorial(Int:D $n, Bool :$cache --> Int:D) is export {
     if $n < 0 {
         fail X::OutOfRange.new(
             what => 'Argument to factorial', got => $n, range => '0..Inf');
@@ -176,17 +173,7 @@ our sub factorial(Int:D $n, Bool :$cache = $caching --> Int:D) is export {
     $cache ?? from-cache($n) !! @SMALL[20] * range-product(21, $n)
 }
 
-# factorial-cache() says whether the cache is on; factorial-cache(True) turns
-# it on, factorial-cache(False) turns it off and empties it.
-our proto factorial-cache(|) is export {*}
-our multi factorial-cache(--> Bool:D) { $caching }
-our multi factorial-cache(Bool:D $on --> Bool:D) {
-    $caching = $on;
-    factorial-cache-clear() unless $on;
-    $caching
-}
-
-# Empties the cache and leaves it on or off as it was.
+# Empties the cache, and lets its memory go.
 our sub factorial-cache-clear(--> Nil) is export {
     $lock.protect: {
         %held = ();
@@ -194,8 +181,8 @@ our sub factorial-cache-clear(--> Nil) is export {
     };
 }
 
-# The n whose n! is held, smallest first.
-our sub factorial-cached(--> List:D) is export {
+# Not exported, for the test suite: the n whose n! is held, smallest first.
+our sub cached(--> List:D) {
     $lock.protect: { @order.List }
 }
 
