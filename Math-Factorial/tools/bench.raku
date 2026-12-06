@@ -1,7 +1,7 @@
 # Times factorial() on this engine: cold, then what the cache saves.
-#   raku   -Ilib tools/bench.raku
-#   rakupp -Ilib tools/bench.raku
-#   MATH_FACTORIAL_BACKEND=raku rakupp -Ilib tools/bench.raku
+#   rakudo -Ilib tools/bench.raku
+#   raku++ -Ilib tools/bench.raku
+#   MATH_FACTORIAL_BACKEND=raku raku++ -Ilib tools/bench.raku
 use Math::Factorial;
 
 sub ms(&code) { my $t = now; code(); sprintf '%8.1f ms', (now - $t) * 1000 }
