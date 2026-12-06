@@ -30,6 +30,59 @@ say factorial-backend();        # 'core' on Raku++, 'raku' elsewhere
 | `factorial-cache-clear()` | empties the cache |
 | `factorial-backend()` | `'core'` (the engine's `[*]`) or `'raku'` (this module's tree) |
 
+## The algorithm, briefly
+
+**Computing n!**
+
+1. `0!` to `20!` come from a table.
+2. Otherwise, split `1..n` at the middle, compute each half's product the same
+   way, and multiply the two results. Below a few dozen numbers, just multiply
+   in a loop.
+3. On Raku++, the engine's own `[*] 1..n` does exactly this in C++.
+
+**Multiplying two big numbers (Raku++)**
+
+- Small: schoolbook, digit by digit.
+- Medium: Karatsuba. Split each number in half and use three half-size
+  multiplications instead of four.
+- Large, from 1,500 limbs (about 13,500 digits): number-theoretic transform.
+  Treat the limbs as polynomial coefficients, transform both, multiply point
+  by point, and transform back. This is done modulo three primes, and the
+  results are recombined with the Chinese remainder theorem.
+
+A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
+
+**The cache (`:cache`)**
+
+- Keep every answer.
+- To find a new `n!`, start from the nearest kept `m!` below and multiply by
+  `(m+1)⋯n`.
+- On Raku++, if a kept `M!` is much closer above, divide it by `(n+1)⋯M`
+  instead.
+
+**How each engine handles `[*] 1..n`**
+
+- **Raku++:** recognises `[*]` over an integer range and computes it with the
+  product tree in C++, using its fast multiply (with the transform for large
+  numbers). It is the fastest of the three.
+- **Rakudo:** folds left to right, `((1·2)·3)·4…`, so the cost is quadratic:
+  `100000!` takes about 1.9 s. Printing the result is slower still, because
+  Rakudo stores big numbers in binary and converting to decimal is slow (53 s
+  for `100000!`).
+- **mutsu:** also folds left to right. It is fast for small `n` (7 ms for
+  `10000!`) but quadratic for large `n` (1.06 s for `100000!`, 9 s for
+  `300000!`).
+
+**What the module does on each**
+
+- **Raku++:** hands the range to `[*]`.
+- **Rakudo:** builds the product tree itself, with a Raku loop at the leaves.
+  Rakudo's `[*]` is slow even over a short range.
+- **mutsu:** builds the product tree itself, with `[*]` at the leaves of up to
+  256 numbers, where mutsu's own fold is fast.
+- **Any other engine:** the tree with loop leaves, which is correct everywhere
+  and never quadratic.
+
 ## Why it is fast
 
 `n!` is the product of `1..n`. Multiplying left to right is a running
