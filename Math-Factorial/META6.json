@@ -10,16 +10,16 @@
   "description": "Exact factorials by product tree, on the engine's own fast path on Raku++ and in pure Raku elsewhere, with an opt-in cache that builds on what it already holds",
   "license": "Artistic-2.0",
   "meta-version": 0,
-  "name": "Math::Factorial::Native",
+  "name": "Math::Factorial",
   "provides": {
-    "Math::Factorial::Native": "lib/Math/Factorial/Native.rakumod"
+    "Math::Factorial": "lib/Math/Factorial.rakumod"
   },
   "raku": "6.d",
   "resources": [
   ],
-  "source-url": "https://github.com/ash/raku-modules/tree/main/Math-Factorial-Native",
+  "source-url": "https://github.com/ash/raku-modules/tree/main/Math-Factorial",
   "support": {
-    "source": "https://github.com/ash/raku-modules/tree/main/Math-Factorial-Native"
+    "source": "https://github.com/ash/raku-modules/tree/main/Math-Factorial"
   },
   "tags": [
     "math",

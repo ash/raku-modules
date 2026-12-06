@@ -1,5 +1,5 @@
 use Test;
-use Math::Factorial::Native;
+use Math::Factorial;
 
 # Values against the plain definition, on whichever backend answers, and
 # against this module's own Raku tree, so on Raku++ the engine's `[*]` and
@@ -25,10 +25,10 @@ for 1000, 3001, 10007 -> $n {
     is factorial($n), slow($n), "$n!";
 }
 
-is Math::Factorial::Native::tree-product(1, 10007), slow(10007),
+is Math::Factorial::tree-product(1, 10007), slow(10007),
     'the Raku tree agrees too';
-is Math::Factorial::Native::tree-product(5, 4), 1, 'an empty range is 1';
-is Math::Factorial::Native::tree-product(7, 7), 7, 'one number is itself';
+is Math::Factorial::tree-product(5, 4), 1, 'an empty range is 1';
+is Math::Factorial::tree-product(7, 7), 7, 'one number is itself';
 
 is factorial(100_000).chars, 456574, '100000! has 456574 digits';
 is factorial(1000) % 10**249, 0, '1000! ends in 249 zeros';

@@ -1,13 +1,13 @@
 =begin pod
 
-=head1 Math::Factorial::Native
+=head1 Math::Factorial
 
 Exact factorials, fast on every engine, with a cache you can turn on. No
 dependencies.
 
 =head2 Synopsis
 
-    use Math::Factorial::Native;
+    use Math::Factorial;
 
     say factorial(20);              # 2432902008176640000
     say factorial(100_000).chars;   # 456574
@@ -56,7 +56,7 @@ threads; the multiplications run outside it.
 
 =end pod
 
-unit module Math::Factorial::Native;
+unit module Math::Factorial;
 
 # Which engine multiplies a range by product tree in its own `[*]`. On those
 # the module hands the range over ('core'); on every other engine — Rakudo and
@@ -66,10 +66,10 @@ unit module Math::Factorial::Native;
 # this module's tree on it.
 my constant @TREE-REDUCE = 'Raku++';
 
-# MATH_FACTORIAL_NATIVE_BACKEND=raku forces the module's tree, =core the
+# MATH_FACTORIAL_BACKEND=raku forces the module's tree, =core the
 # engine's `[*]`, on any engine: to measure one against the other, or to try an
 # engine that is not on the list.
-my Bool $CORE = do given %*ENV<MATH_FACTORIAL_NATIVE_BACKEND> // '' {
+my Bool $CORE = do given %*ENV<MATH_FACTORIAL_BACKEND> // '' {
     when 'raku' { False }
     when 'core' { True }
     default     { so $*RAKU.compiler.name eq any(@TREE-REDUCE) }
@@ -80,11 +80,21 @@ my Bool $CORE = do given %*ENV<MATH_FACTORIAL_NATIVE_BACKEND> // '' {
 my @SMALL = 1;
 @SMALL.push(@SMALL.tail * $_) for 1..20;
 
-# The product lo × (lo+1) × ⋯ × hi, by halving. Below 24 numbers a plain loop
-# is cheaper than the calls.
+# The engines whose own `[*]` over a SHORT range beats a Raku loop: there the
+# tree's leaves are `[*] $lo..$hi` of up to 256 numbers, which made mutsu's
+# 300000! 2.4 times faster (558 ms -> 234 ms). Rakudo's `[*]` costs more than
+# the loop even over a few numbers (293 ms -> 550 ms), so it, and any engine
+# not on the list, keeps leaves of 24 multiplied in a loop.
+my constant @FAST-FOLD = 'Raku++', 'mutsu';
+my Bool $FOLD = so $*RAKU.compiler.name eq any(@FAST-FOLD);
+my Int  $LEAF = $FOLD ?? 256 !! 24;
+
+# The product lo × (lo+1) × ⋯ × hi, by halving, down to leaves of $LEAF
+# numbers, where the calls would cost more than they save.
 our sub tree-product(Int:D $lo, Int:D $hi --> Int:D) {
     return 1 if $hi < $lo;
-    if $hi - $lo < 24 {
+    if $hi - $lo < $LEAF {
+        return [*] $lo .. $hi if $FOLD;
         my Int $p = $lo;
         $p *= $_ for $lo + 1 .. $hi;
         return $p;

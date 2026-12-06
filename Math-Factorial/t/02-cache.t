@@ -1,5 +1,5 @@
 use Test;
-use Math::Factorial::Native;
+use Math::Factorial;
 
 sub slow(Int $n) { my Int $p = 1; $p *= $_ for 1..$n; $p }
 
