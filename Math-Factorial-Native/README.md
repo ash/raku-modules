@@ -54,14 +54,17 @@ itself. `0!` to `20!`, the ones that fit in 64 bits, come from a table.
 
 Measured 2026-12-06 on arm64 with `tools/bench.raku`:
 
-| | Raku++ 5.11 | Rakudo 2026.11 | Rakudo's `[*] 1..$n` |
-|---|---:|---:|---:|
-| `10000!` | 1.7 ms | 9.5 ms | 36 ms |
-| `100000!` | 103 ms | 62 ms | 1,913 ms |
-| `300000!` | 657 ms | 293 ms | |
+| | Raku++ (af2bf7b6) | Raku++ 5.11 | Rakudo 2026.11 | Rakudo's `[*] 1..$n` |
+|---|---:|---:|---:|---:|
+| `10000!` | 1.8 ms | 1.7 ms | 9.5 ms | 36 ms |
+| `100000!` | 27 ms | 103 ms | 62 ms | 1,913 ms |
+| `300000!` | 121 ms | 657 ms | 293 ms | |
 
-Rakudo's big-integer multiplication (libtommath) is the faster one at these
-sizes; the module's part is not losing it to a left-to-right fold.
+The first column is Raku++ from the commit that multiplies big integers by
+number-theoretic transform, whose cost grows about as n log n. Raku++ 5.11
+used Karatsuba, and Rakudo's libtommath (60-bit digits, Toom-3) multiplied
+faster at these sizes. Now Raku++'s own `[*]` is the fastest of the three.
+The module's part, on every engine, is not losing time to a left-to-right fold.
 
 Time the computation, not `say`. On Rakudo, `say [*] 1..100000` takes 56 s,
 and 53 s of that is turning the 456,574-digit result into text (`.Str`).
@@ -86,7 +89,7 @@ With `300000!` held:
 |---|---:|---:|
 | `300000!` again | 0.0 ms | 0.1 ms |
 | `301000!` | 13 ms | 16 ms |
-| `299900!` | 78 ms | 270 ms |
+| `299900!` | 75 ms | 270 ms |
 
 Lookups and insertions are under a lock, so threads can share the cache; the
 multiplications run outside it, and two threads asking for the same new `n`
