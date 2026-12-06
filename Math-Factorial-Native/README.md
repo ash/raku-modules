@@ -2,8 +2,8 @@
 
 Exact factorials, fast on every engine, with a cache you can turn on. On
 **Raku++** the engine's own product tree does the multiplying; everywhere else
-the module does it in pure Raku. No dependencies. The same program runs on
-both engines.
+(Rakudo, mutsu, any other engine) the module does it in pure Raku. No
+dependencies. The same program runs on all of them.
 
 > Version 0.0.1.
 
@@ -63,6 +63,10 @@ Measured 2026-12-06 on arm64 with `tools/bench.raku`:
 Rakudo's big-integer multiplication (libtommath) is the faster one at these
 sizes; the module's part is not losing it to a left-to-right fold.
 
+Time the computation, not `say`. On Rakudo, `say [*] 1..100000` takes 56 s,
+and 53 s of that is turning the 456,574-digit result into text (`.Str`).
+Raku++ does that step in 6 ms, because it stores big integers in decimal.
+
 ## The cache
 
 Off by default, because a factorial is big: `100000!` is 190 kB, and a cache
@@ -90,13 +94,27 @@ at once may both compute it, one of them keeping it.
 
 ## Backends
 
-`factorial-backend()` says which multiplies. `MATH_FACTORIAL_NATIVE_BACKEND=raku`
-makes Raku++ use the module's own tree, to measure the two against each other;
-the suite checks the engine's answer against that tree on Raku++.
+`factorial-backend()` says which multiplies:
+
+- **`core`**: the engine's own `[*]`. The module uses it only on an engine
+  known to multiply a range as a product tree. Today that list is Raku++
+  alone (`@TREE-REDUCE` in the module).
+- **`raku`**: the module's own tree, on every other engine. That is Rakudo,
+  mutsu, and any engine nobody has measured yet. Rakudo and mutsu both fold
+  `[*]` left to right (mutsu takes 0.70 s for `[*] 1..100000`, the module
+  0.16 s), and the tree is correct everywhere and never quadratic, so an
+  unknown engine is safe with it.
+
+`MATH_FACTORIAL_NATIVE_BACKEND=raku` or `=core` forces either one on any
+engine. Use it to compare the two, or to try a new engine before it goes on
+the list. An engine belongs on the list once its `[*] 1..100000` beats the
+module's tree on that engine. The suite checks the engine's answer against
+the tree wherever `core` is in use.
 
 ```bash
 raku   -Ilib tools/bench.raku
 rakupp -Ilib tools/bench.raku
+mutsu  -Ilib tools/bench.raku
 MATH_FACTORIAL_NATIVE_BACKEND=raku rakupp -Ilib tools/bench.raku
 ```
 

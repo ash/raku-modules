@@ -58,14 +58,27 @@ threads; the multiplications run outside it.
 
 unit module Math::Factorial::Native;
 
-# The engine's `[*]` over an Int Range is a product tree on Raku++ (since the
-# commit that made `[*] 1..$n` one). MATH_FACTORIAL_NATIVE_BACKEND=raku forces
-# this file's own tree there, to measure the two against each other.
-my Bool $CORE = $*RAKU.compiler.name eq 'Raku++'
-    && (%*ENV<MATH_FACTORIAL_NATIVE_BACKEND> // '') ne 'raku';
+# Which engine multiplies a range by product tree in its own `[*]`. On those
+# the module hands the range over ('core'); on every other engine — Rakudo and
+# mutsu fold `[*]` left to right, and an engine nobody has measured yet is
+# assumed to — it builds the tree itself ('raku'), which is right everywhere
+# and never quadratic. An engine joins the list once its `[*] 1..100000` beats
+# this module's tree on it.
+my constant @TREE-REDUCE = 'Raku++';
 
-# 0! .. 20!, the ones that fit in 64 bits.
-my @SMALL = [\*] 1, |(1..20);
+# MATH_FACTORIAL_NATIVE_BACKEND=raku forces the module's tree, =core the
+# engine's `[*]`, on any engine: to measure one against the other, or to try an
+# engine that is not on the list.
+my Bool $CORE = do given %*ENV<MATH_FACTORIAL_NATIVE_BACKEND> // '' {
+    when 'raku' { False }
+    when 'core' { True }
+    default     { so $*RAKU.compiler.name eq any(@TREE-REDUCE) }
+};
+
+# 0! .. 20!, the ones that fit in 64 bits. (A loop, not `[\*] 1, |(1..20)`:
+# mutsu does not slip the range there.)
+my @SMALL = 1;
+@SMALL.push(@SMALL.tail * $_) for 1..20;
 
 # The product lo × (lo+1) × ⋯ × hi, by halving. Below 24 numbers a plain loop
 # is cheaper than the calls.
@@ -176,7 +189,8 @@ our sub factorial-cached(--> List:D) is export {
     $lock.protect: { @order.List }
 }
 
-# Which implementation multiplies: 'core' (the engine's `[*]`) or 'raku'.
+# Which implementation multiplies: 'core' (the engine's own `[*]`, on an
+# engine in @TREE-REDUCE) or 'raku' (this module's tree, on every other).
 our sub factorial-backend(--> Str:D) is export {
     $CORE ?? 'core' !! 'raku'
 }
