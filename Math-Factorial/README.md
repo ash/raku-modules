@@ -1,24 +1,24 @@
 # Math::Factorial
 
-Exact factorials, fast on every engine, with a cache you can ask for. On
-**Raku++** the engine's own product tree does the multiplying; everywhere else
-(Rakudo, mutsu, any other engine) the module does it in pure Raku. No
-dependencies. The same program runs on all of them.
+Exact factorials, fast on every engine, with a cache you can ask for. 
 
-> Version 0.0.1.
+## Version
+
+0.0.1
+
+## Synopsis
 
 ```raku
 use Math::Factorial;
 
-say factorial(20);              # 2432902008176640000
-say factorial(100_000).chars;   # 456574
+say factorial(20);            # 2432902008176640000
+say factorial(100_000).chars; # 456574
 
-factorial(50_000, :cache);      # computed and kept
-factorial(50_010, :cache);      # 50000! times ten numbers
-factorial(49_990, :cache);      # 50000! divided by ten numbers (Raku++)
-factorial-cache-clear();        # let the memory go
+factorial(50_000, :cache);    # computed and kept
+factorial(50_010, :cache);    # 50000! times ten numbers
+factorial-cache-clear();      # let the memory go
 
-say factorial-backend();        # 'core' on Raku++, 'raku' elsewhere
+say factorial-backend();      # 'core' on Raku++, 'raku' elsewhere
 ```
 
 ## The interface
@@ -69,8 +69,8 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
   `100000!` takes about 1.9 s. Printing the result is slower still, because
   Rakudo stores big numbers in binary and converting to decimal is slow (53 s
   for `100000!`).
-- **mutsu:** also folds left to right. It is fast for small `n` (7 ms for
-  `10000!`) but quadratic for large `n` (1.06 s for `100000!`, 9 s for
+- **mutsu:** also folds left to right. It is fast for small `n` (6 ms for
+  `10000!`) but quadratic for large `n` (0.77 s for `100000!`, 7.5 s for
   `300000!`).
 
 **What the module does on each**
@@ -83,47 +83,20 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
 - **Any other engine:** the tree with loop leaves, which is correct everywhere
   and never quadratic.
 
-## Why it is fast
+Milliseconds, `factorial($n)` / the engine's own `[*] 1..$n`:
 
-`n!` is the product of `1..n`. Multiplying left to right is a running
-product: every step multiplies a number that is already most of the answer by
-one small number, so the cost grows with the square of the answer's length.
-Splitting the range in half, taking each half's product the same way and
-multiplying the two makes the big multiplications few and balanced, which is
-where Karatsuba pays.
-
-On Raku++ the engine already answers `[*] $lo..$hi` that way, in C++, and the
-module hands it the range. On every other engine the module splits the range
-itself, down to leaves of a few numbers. How a leaf is multiplied depends on
-the engine too. On mutsu, whose own `[*]` folds a short range quickly, a leaf
-is `[*]` over up to 256 numbers. On Rakudo, where `[*]` costs more than a loop
-even over a few numbers, and on any engine not yet measured, a leaf is a Raku
-loop over 24. `0!` to `20!`, the ones that fit in 64 bits, come from a table.
-
-Measured 2026-12-06 on arm64 with `tools/bench.raku`. `factorial($n)` with
-this module:
-
-| | Raku++ (af2bf7b6) | Rakudo 2026.11 | mutsu 2026.07 |
-|---|---:|---:|---:|
-| `10000!` | 2.5 ms | 8.8 ms | 5.2 ms |
-| `100000!` | 28 ms | 61 ms | 49 ms |
-| `300000!` | 126 ms | 283 ms | 230 ms |
-
-The engine's own `[*] 1..$n`, without the module:
-
-| | Raku++ (af2bf7b6) | Raku++ 5.11 | Rakudo 2026.11 | mutsu 2026.07 |
+| | Raku++ | Raku++ 5.11 | Rakudo | mutsu |
 |---|---:|---:|---:|---:|
-| `10000!` | 2.5 ms | 1.7 ms | 36 ms | 6.9 ms |
-| `100000!` | 28 ms | 103 ms | 1,913 ms | 1,062 ms |
-| `300000!` | 126 ms | 657 ms | | 9,085 ms |
+| `10000!` | 2.5 | – / 1.7 | 8.8 / 36 | 2.0 / 6.4 |
+| `100000!` | 28 | – / 103 | 61 / 1,913 | 38 / 767 |
+| `300000!` | 126 | – / 657 | 283 / – | 195 / 7,548 |
 
-Raku++ answers `[*]` itself, so its column is the same in both tables. Its
-first column is the commit that multiplies big integers by number-theoretic
-transform, whose cost grows about as n log n. Raku++ 5.11 used Karatsuba.
-Rakudo and mutsu fold `[*]` left to right, so the module is much
-faster there at `100000!`: 31 times on Rakudo, 22 on mutsu.
+On Raku++ the module calls `[*]`, so the two are one number. Raku++ is
+af2bf7b6, Rakudo 2026.11, mutsu 2026.11 (1.0.0, d57da8e); measured
+2026-12-06 on arm64 with `tools/bench.raku`.
 
-Time the computation, not `say`. On Rakudo, `say [*] 1..100000` takes 56 s,
+
+N.B. Time the computation, not `say`. On Rakudo, `say [*] 1..100000` takes 56 s,
 and 53 s of that is turning the 456,574-digit result into text (`.Str`).
 Raku++ does that step in 6 ms, because it stores big integers in decimal.
 
@@ -144,13 +117,13 @@ A call without `:cache` neither reads the cache nor adds to it. That is the
 default because a factorial is big: `100000!` is 190 kB, and what is kept
 stays until `factorial-cache-clear()` empties the cache.
 
-With `300000!` held:
+Milliseconds, with `300000!` held:
 
 | | Raku++ | Rakudo | mutsu |
 |---|---:|---:|---:|
-| `300000!` again | 0.0 ms | 0.1 ms | 0.1 ms |
-| `301000!` | 13 ms | 16 ms | 7 ms |
-| `299900!` | 77 ms | 276 ms | 240 ms |
+| `300000!` again | 0.0 | 0.1 | 0.1 |
+| `301000!` | 13 | 16 | 7 |
+| `299900!` | 77 | 276 | 193 |
 
 `299900!` is a division on Raku++ and computed afresh on the other two.
 
@@ -167,8 +140,8 @@ at once may both compute it, one of them keeping it.
   alone (`@TREE-REDUCE` in the module).
 - **`raku`**: the module's own tree, on every other engine. That is Rakudo,
   mutsu, and any engine nobody has measured yet. Rakudo and mutsu both fold
-  `[*]` left to right (mutsu takes 1.06 s for `[*] 1..100000`, the module
-  49 ms), and the tree is correct everywhere and never quadratic, so an
+  `[*]` left to right (mutsu takes 0.77 s for `[*] 1..100000`, the module
+  38 ms), and the tree is correct everywhere and never quadratic, so an
   unknown engine is safe with it.
 
 `MATH_FACTORIAL_BACKEND=raku` or `=core` forces either one on any
@@ -178,10 +151,10 @@ module's tree on that engine. The suite checks the engine's answer against
 the tree wherever `core` is in use.
 
 ```bash
-raku   -Ilib tools/bench.raku
-rakupp -Ilib tools/bench.raku
+rakudo -Ilib tools/bench.raku
+raku++ -Ilib tools/bench.raku
 mutsu  -Ilib tools/bench.raku
-MATH_FACTORIAL_BACKEND=raku rakupp -Ilib tools/bench.raku
+MATH_FACTORIAL_BACKEND=raku raku++ -Ilib tools/bench.raku
 ```
 
 On a Raku++ released before 5.12 `[*]` over a range is a left-to-right fold

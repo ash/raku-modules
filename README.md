@@ -96,7 +96,7 @@ Raku++" branch.
 ‡‡ `Math::Factorial` is measured on Rakudo `v2026.11` and a Raku++
 `5.11.0-224` development build, the first with `[*]` over a range as a product
 tree; on an older Raku++ the suite passes and the module is slower. It passes
-the same 37 checks on mutsu `v2026.07`.
+the same 37 checks on mutsu `v2026.11`.
 
 ## Layout
 
