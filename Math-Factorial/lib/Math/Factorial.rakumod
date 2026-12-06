@@ -73,10 +73,12 @@ my Bool $CORE = do given %*ENV<MATH_FACTORIAL_BACKEND> // '' {
     default     { so $*RAKU.compiler.name eq any(@TREE-REDUCE) }
 };
 
-# 0! .. 20!, the ones that fit in 64 bits. (A loop, not `[\*] 1, |(1..20)`:
-# mutsu does not slip the range there.)
-my @SMALL = 1;
-@SMALL.push(@SMALL.tail * $_) for 1..20;
+# 0! .. 20!, the ones that fit in 64 bits.
+my constant @SMALL =
+    1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880, 3628800, 39916800,
+    479001600, 6227020800, 87178291200, 1307674368000, 20922789888000,
+    355687428096000, 6402373705728000, 121645100408832000,
+    2432902008176640000;
 
 # The engines whose own `[*]` over a SHORT range beats a Raku loop: there the
 # tree's leaves are `[*] $lo..$hi` of up to 256 numbers, which made mutsu's
