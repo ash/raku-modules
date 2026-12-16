@@ -27,6 +27,11 @@ for 1000, 3001, 10007 -> $n {
 
 is Math::Factorial::tree-product(1, 10007), slow(10007),
     'the Raku tree agrees too';
+# Raku++ goes over to prime swing at 2000!
+for 1999, 2000, 2001, 30_011 -> $n {
+    ok factorial($n) == Math::Factorial::tree-product(1, $n),
+        "$n! equals the Raku tree's";
+}
 is Math::Factorial::tree-product(5, 4), 1, 'an empty range is 1';
 is Math::Factorial::tree-product(7, 7), 7, 'one number is itself';
 

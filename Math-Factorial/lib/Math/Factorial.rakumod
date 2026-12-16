@@ -26,10 +26,11 @@ multiply a huge number by a small one: split the range in half, take each
 half's product the same way, multiply the two. The big multiplications are
 then few and balanced, which is where Karatsuba pays.
 
-On Raku++ the engine already does this for C<[*] 1..$n>, in C++, and the
-module asks it to (C<factorial-backend> says C<'core'>). Everywhere else the
-module does it in Raku (C<'raku'>); on Rakudo that is about 25 times faster
-than C<[*] 1..$n>, which multiplies left to right.
+On Raku++ the engine has a faster way still for C<[*] 1..$n>, prime swing in
+C++, and the module asks it to (C<factorial-backend> says C<'core'>).
+Everywhere else the module builds the tree in Raku (C<'raku'>); on Rakudo
+that is about 25 times faster than C<[*] 1..$n>, which multiplies left to
+right.
 
 C<0!> to C<20!> come from a table on every engine.
 
@@ -38,12 +39,14 @@ C<0!> to C<20!> come from a table on every engine.
 C<factorial($n, :cache)> keeps its answer, and builds it from the nearest
 answer already kept rather than from 1:
 
-=item from the B<nearest one below>, C<m!>, as C<m! × (m+1)⋯n>;
+=item from the B<nearest one below>, C<m!>, as C<m! × (m+1)⋯n>. On Raku++
+only when C<m> is at least two thirds of C<n>: below that the engine computes
+C<n!> afresh sooner;
 =item from the B<nearest one above>, C<M!>, as C<M! ÷ (n+1)⋯M>, when C<M> is
 much closer, on Raku++ only. A division costs far more than a multiplication,
-so it is taken only when C<M - n> is under a sixty-fourth of C<n - m> and a
-thousandth of C<n>; on Rakudo dividing a big C<Int> costs ten times computing
-it, so there it is never taken.
+so it is taken for 16 numbers at most, and when C<M - n> is under a 256th of
+C<n - m> and a thousandth of C<n>; on Rakudo dividing a big C<Int> costs ten
+times computing it, so there it is never taken.
 
 A call without C<:cache> neither reads the cache nor adds to it. It is off by
 default because a factorial is big: C<100000!> is 190 kB. What is kept stays
@@ -56,13 +59,14 @@ multiplications run outside it.
 
 unit module Math::Factorial;
 
-# Which engine multiplies a range by product tree in its own `[*]`. On those
-# the module hands the range over ('core'); on every other engine — Rakudo and
+# Which engine's own `[*]` over a range is fast: Raku++ computes `[*] 1..$n` by
+# prime swing and any other range by product tree, in C++. On those the module
+# hands the range over ('core'); on every other engine — Rakudo and
 # mutsu fold `[*]` left to right, and an engine nobody has measured yet is
 # assumed to — it builds the tree itself ('raku'), which is right everywhere
 # and never quadratic. An engine joins the list once its `[*] 1..100000` beats
 # this module's tree on it.
-my constant @TREE-REDUCE = 'Raku++';
+my constant @FAST-REDUCE = 'Raku++';
 
 # MATH_FACTORIAL_BACKEND=raku forces the module's tree, =core the
 # engine's `[*]`, on any engine: to measure one against the other, or to try an
@@ -70,7 +74,7 @@ my constant @TREE-REDUCE = 'Raku++';
 my Bool $CORE = do given %*ENV<MATH_FACTORIAL_BACKEND> // '' {
     when 'raku' { False }
     when 'core' { True }
-    default     { so $*RAKU.compiler.name eq any(@TREE-REDUCE) }
+    default     { so $*RAKU.compiler.name eq any(@FAST-REDUCE) }
 };
 
 # 0! .. 20!, the ones that fit in 64 bits.
@@ -108,6 +112,14 @@ sub range-product(Int:D $lo, Int:D $hi --> Int:D) {
     $CORE ?? ([*] $lo .. $hi) !! tree-product($lo, $hi)
 }
 
+# $n! for $n > 20, from nothing kept. The engine is asked for the whole
+# `1 .. $n`, not for what is left above 20!: Raku++ has prime swing for a range
+# from 1 only, and it takes half the tree's time (300000!, one core: 256 ms as
+# `21 .. $n`, 116 ms as `1 .. $n`).
+sub from-scratch(Int:D $n --> Int:D) {
+    $CORE ?? ([*] 1 .. $n) !! @SMALL[20] * tree-product(21, $n)
+}
+
 # The cache: n => n!, and the n's in order, for finding neighbours.
 my %held;
 my Int @order;
@@ -124,16 +136,25 @@ sub upper-bound(Int:D $n --> Int:D) {
     $lo
 }
 
-# Whether n! is cheaper as M! ÷ (n+1)⋯M than as m! × (m+1)⋯n. Measured on
-# Raku++ (2026-12-06, arm64): dividing 300000! by d numbers costs about
-# 0.6 ms per number, while building it from 20! costs 670 ms and stepping up
-# 1000 numbers from a kept neighbour 13 ms; the two bounds keep the division
-# well inside both. On Rakudo dividing a big Int costs the same at any
-# divisor size — 3 s for 300000!, ten times computing it — so it never pays.
+# Whether n! is cheaper as m! × (m+1)⋯n than from scratch. With the module's
+# own tree it always is. Raku++ goes from scratch by prime swing and over
+# (m+1)⋯n by tree, at twice the cost: measured from 5000! to 1000000!, the two
+# meet when m is between 40% (all cores) and 65% (one core) of n.
+sub up-pays(Int:D $n, Int:D $m --> Bool:D) {
+    !$CORE || $m * 3 >= $n * 2
+}
+
+# Whether n! is cheaper as M! ÷ (n+1)⋯M. Measured on Raku++ (2026-12-16,
+# arm64, one core), 300000! takes
+#   100 ms from scratch,
+#   14, 19, 33, 43, 65 ms as a division by 1, 4, 8, 16, 32 numbers,
+#   14, 22, 36 ms up from a neighbour 500, 1000, 2000 numbers below,
+# and the other sizes are alike. On Rakudo dividing a big Int costs the same at
+# any divisor size — 3 s for 300000!, ten times computing it — so it never pays.
 sub down-pays(Int:D $n, Int:D $m, $M --> Bool:D) {
     return False unless $CORE && $M.defined;
     my Int $d = $M - $n;
-    $d * 64 < $n - $m && $d * 1024 < $n
+    $d <= 16 && $d * 1024 < $n && $d * 256 < $n - $m
 }
 
 sub from-cache(Int:D $n --> Int:D) {
@@ -153,9 +174,9 @@ sub from-cache(Int:D $n --> Int:D) {
     };
     return $hit if $hit.defined;
 
-    my Int $f = down-pays($n, $m, $M)
-        ?? $Mf div range-product($n + 1, $M)
-        !! $mf * range-product($m + 1, $n);
+    my Int $f = down-pays($n, $m, $M) ?? $Mf div range-product($n + 1, $M)
+             !! up-pays($n, $m)       ?? $mf * range-product($m + 1, $n)
+             !! from-scratch($n);
 
     $lock.protect: {
         unless %held{$n}:exists {
@@ -172,7 +193,7 @@ our sub factorial(Int:D $n, Bool :$cache --> Int:D) is export {
             what => 'Argument to factorial', got => $n, range => '0..Inf');
     }
     return @SMALL[$n] if $n <= 20;
-    $cache ?? from-cache($n) !! @SMALL[20] * range-product(21, $n)
+    $cache ?? from-cache($n) !! from-scratch($n)
 }
 
 # Empties the cache, and lets its memory go.
@@ -189,7 +210,7 @@ our sub cached(--> List:D) {
 }
 
 # Which implementation multiplies: 'core' (the engine's own `[*]`, on an
-# engine in @TREE-REDUCE) or 'raku' (this module's tree, on every other).
+# engine in @FAST-REDUCE) or 'raku' (this module's tree, on every other).
 our sub factorial-backend(--> Str:D) is export {
     $CORE ?? 'core' !! 'raku'
 }

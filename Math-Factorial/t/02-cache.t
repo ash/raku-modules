@@ -28,6 +28,23 @@ is-deeply held(), (), 'cleared';
 is factorial(5000, :cache), slow(5000), 'and filled again';
 is-deeply held(), (5000,), 'kept again';
 
+# Every way to a new value, whichever the engine takes: up from a kept one that
+# is near, from one too small to help, down from one just above, and from one
+# a little too far above to divide.
+factorial-cache-clear();
+sub tree(Int $n) { Math::Factorial::tree-product(1, $n) }
+for 1000   => 'first',
+    20_000 => 'a twentieth of it kept',
+    25_000 => 'four fifths of it kept',
+    24_999 => 'one below a kept one',
+    24_984 => '15 below a kept one',
+    24_950 => '34 below a kept one',
+    60_000 => 'less than half of it kept' -> (:key($n), :value($how)) {
+    ok factorial($n, :cache) == tree($n), "$n!, $how";
+}
+is-deeply held(), (1000, 20_000, 24_950, 24_984, 24_999, 25_000, 60_000),
+    'all kept, in order';
+
 # Many threads asking for overlapping values at once: every answer right,
 # every n held once.
 factorial-cache-clear();

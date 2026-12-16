@@ -37,8 +37,11 @@ say factorial-backend();      # 'core' on Raku++, 'raku' elsewhere
 1. `0!` to `20!` come from a table.
 2. Otherwise, split `1..n` at the middle, compute each half's product the same
    way, and multiply the two results. Below a few dozen numbers, just multiply
-   in a loop.
-3. On Raku++, the engine's own `[*] 1..n` does exactly this in C++.
+   in a loop. This is the product tree.
+3. On Raku++, the module asks the engine for `[*] 1..n`, which is computed in
+   C++ by prime swing: `n! = ((n/2)!)² · swing(n)`, with `n/2` rounded down and
+   `swing(n)` a product of prime powers read straight from `n`. Most of the
+   work is then squaring, and it takes about half the tree's time.
 
 **Multiplying two big numbers (Raku++)**
 
@@ -56,15 +59,17 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
 
 - Keep every answer.
 - To find a new `n!`, start from the nearest kept `m!` below and multiply by
-  `(m+1)⋯n`.
+  `(m+1)⋯n`. On Raku++ only if `m` is at least two thirds of `n`; otherwise
+  starting afresh is quicker.
 - On Raku++, if a kept `M!` is much closer above, divide it by `(n+1)⋯M`
   instead.
 
 **How each engine handles `[*] 1..n`**
 
-- **Raku++:** recognises `[*]` over an integer range and computes it with the
-  product tree in C++, using its fast multiply (with the transform for large
-  numbers). It is the fastest of the three.
+- **Raku++:** recognises `[*]` over an integer range and computes it in C++,
+  using its fast multiply (with the transform for large numbers) and spare
+  cores: by prime swing when the range starts at 1 and `n` is 2000 or more, by
+  the product tree otherwise. It is the fastest of the three.
 - **Rakudo:** folds left to right, `((1·2)·3)·4…`, so the cost is quadratic:
   `100000!` takes about 1.9 s. Printing the result is slower still, because
   Rakudo stores big numbers in binary and converting to decimal is slow (53 s
@@ -75,7 +80,7 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
 
 **What the module does on each**
 
-- **Raku++:** hands the range to `[*]`.
+- **Raku++:** hands the whole range `1..n` to `[*]`.
 - **Rakudo:** builds the product tree itself, with a Raku loop at the leaves.
   Rakudo's `[*]` is slow even over a short range.
 - **mutsu:** builds the product tree itself, with `[*]` at the leaves of up to
@@ -105,10 +110,13 @@ Raku++ does that step in 6 ms, because it stores big integers in decimal.
 `factorial($n, :cache)` keeps its answer, and builds it from the nearest
 answer already kept instead of from 1:
 
-- from the **nearest one below**, `m!`, as `m! × (m+1)⋯n`;
+- from the **nearest one below**, `m!`, as `m! × (m+1)⋯n`. On Raku++ only when
+  `m` is at least two thirds of `n`: below that, computing `n!` afresh is
+  quicker;
 - from the **nearest one above**, `M!`, as `M! ÷ (n+1)⋯M`, on Raku++ only and
-  only when `M` is much closer — under a sixty-fourth of the distance to `m`
-  and a thousandth of `n`. A division costs far more than a multiplication.
+  only when `M` is much closer: at most 16 numbers away, under a 256th of the
+  distance to `m`, and under a thousandth of `n`. A division costs far more
+  than a multiplication.
   On Rakudo dividing a big `Int` costs about the same whatever it is divided
   by — 3 s for `300000!`, ten times computing it — so there it is never taken.
   Nor on mutsu, or any engine not measured: only Raku++ divides.
@@ -125,7 +133,7 @@ Milliseconds, with `300000!` held:
 | `301000!` | 13 | 16 | 7 |
 | `299900!` | 77 | 276 | 193 |
 
-`299900!` is a division on Raku++ and computed afresh on the other two.
+`299900!` is computed afresh on all three; a division would be slower.
 
 Lookups and insertions are under a lock, so threads can share the cache; the
 multiplications run outside it, and two threads asking for the same new `n`
@@ -136,8 +144,8 @@ at once may both compute it, one of them keeping it.
 `factorial-backend()` says which multiplies:
 
 - **`core`**: the engine's own `[*]`. The module uses it only on an engine
-  known to multiply a range as a product tree. Today that list is Raku++
-  alone (`@TREE-REDUCE` in the module).
+  known to multiply a range faster than the module's tree. Today that list is
+  Raku++ alone (`@FAST-REDUCE` in the module).
 - **`raku`**: the module's own tree, on every other engine. That is Rakudo,
   mutsu, and any engine nobody has measured yet. Rakudo and mutsu both fold
   `[*]` left to right (mutsu takes 0.77 s for `[*] 1..100000`, the module
