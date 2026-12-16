@@ -71,11 +71,11 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
   cores: by prime swing when the range starts at 1 and `n` is 2000 or more, by
   the product tree otherwise. It is the fastest of the three.
 - **Rakudo:** folds left to right, `((1·2)·3)·4…`, so the cost is quadratic:
-  `100000!` takes about 1.9 s. Printing the result is slower still, because
+  `100000!` takes about 1.7 s. Printing the result is slower still, because
   Rakudo stores big numbers in binary and converting to decimal is slow (53 s
   for `100000!`).
 - **mutsu:** also folds left to right. It is fast for small `n` (6 ms for
-  `10000!`) but quadratic for large `n` (0.77 s for `100000!`, 7.5 s for
+  `10000!`) but quadratic for large `n` (0.75 s for `100000!`, 7.2 s for
   `300000!`).
 
 **What the module does on each**
@@ -90,16 +90,19 @@ A limb is one base-10⁹ digit: nine decimal digits in a 32-bit integer.
 
 Milliseconds, `factorial($n)` / the engine's own `[*] 1..$n`:
 
-| | Raku++ | Raku++ 5.11 | Rakudo | mutsu |
+| | Raku++ | Raku++ 5.11.0 | Rakudo | mutsu |
 |---|---:|---:|---:|---:|
-| `10000!` | 2.5 | – / 1.7 | 8.8 / 36 | 2.0 / 6.4 |
-| `100000!` | 28 | – / 103 | 61 / 1,913 | 38 / 767 |
-| `300000!` | 126 | – / 657 | 283 / – | 195 / 7,548 |
+| `10000!` | 0.7 | 12 | 4.7 / 26 | 2.0 / 6.2 |
+| `100000!` | 8.0 | 1,393 | 58 / 1,716 | 37 / 746 |
+| `300000!` | 28 | 14,068 | 276 / 18,621 | 184 / 7,190 |
 
-On Raku++ the module calls `[*]`, so the two are one number. Raku++ is
-af2bf7b6, Rakudo 2026.11, mutsu 2026.11 (1.0.0, d57da8e); measured
-2026-12-06 on arm64 with `tools/bench.raku`.
+On Raku++ the module calls `[*]`, so the two are one number. Up to 5.11.0 that
+`[*]` was a left-to-right fold; the first column is 5.12.0-109 (e6d3fab1) on
+all cores. On one core it takes 14 ms for `100000!` and 60 ms for `300000!`.
 
+Rakudo is 2026.11, mutsu 2026.11 (1.0.0, d57da8e). Measured 2026-12-16 on an
+Apple M4: the module with `tools/bench.raku`, best of five runs; `[*]` best of
+four, and one run for the folds of `300000!`.
 
 N.B. Time the computation, not `say`. On Rakudo, `say [*] 1..100000` takes 56 s,
 and 53 s of that is turning the 456,574-digit result into text (`.Str`).
@@ -130,8 +133,8 @@ Milliseconds, with `300000!` held:
 | | Raku++ | Rakudo | mutsu |
 |---|---:|---:|---:|
 | `300000!` again | 0.0 | 0.1 | 0.1 |
-| `301000!` | 13 | 16 | 7 |
-| `299900!` | 77 | 276 | 193 |
+| `301000!` | 17 | 16 | 7 |
+| `299900!` | 28 | 272 | 184 |
 
 `299900!` is computed afresh on all three; a division would be slower.
 
@@ -148,8 +151,8 @@ at once may both compute it, one of them keeping it.
   Raku++ alone (`@FAST-REDUCE` in the module).
 - **`raku`**: the module's own tree, on every other engine. That is Rakudo,
   mutsu, and any engine nobody has measured yet. Rakudo and mutsu both fold
-  `[*]` left to right (mutsu takes 0.77 s for `[*] 1..100000`, the module
-  38 ms), and the tree is correct everywhere and never quadratic, so an
+  `[*]` left to right (mutsu takes 0.75 s for `[*] 1..100000`, the module
+  37 ms), and the tree is correct everywhere and never quadratic, so an
   unknown engine is safe with it.
 
 `MATH_FACTORIAL_BACKEND=raku` or `=core` forces either one on any
