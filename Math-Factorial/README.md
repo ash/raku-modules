@@ -4,7 +4,7 @@ Exact factorials, fast on every engine, with a cache you can ask for.
 
 ## Version
 
-0.0.1
+0.0.2
 
 ## Synopsis
 

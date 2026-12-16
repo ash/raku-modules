@@ -29,7 +29,7 @@ everywhere Rakudo does, so anything published from here has to run on both.
 | [Arduino::LEDMatrix](Arduino-LEDMatrix) — a stub: the Uno R4 WiFi's LED matrix is built into Raku++, and anywhere else it says so | 0.0.1 | 6/6 ‖ | 6/6 ‖ |
 | [Arduino::WiFi](Arduino-WiFi) — a stub: the Uno R4 WiFi's network is built into Raku++, and anywhere else it says so | 0.0.1 | 6/6 ‖ | 6/6 ‖ |
 | [MicroBit](MicroBit) — a stub: `use MicroBit`, the BBC micro:bit, is built into Raku++, and anywhere else it says so | 0.0.1 | 6/6 ‖ | 6/6 ‖ |
-| [Math::Factorial](Math-Factorial) — exact factorials by product tree, the engine's own on Raku++, with an opt-in cache that builds on what it holds | 0.0.1 | 37/37 ‡‡ | 37/37 ‡‡ |
+| [Math::Factorial](Math-Factorial) — exact factorials by product tree, or by the engine's own `[*]` on Raku++, with an opt-in cache that builds on what it holds | 0.0.2 | 49/49 ‡‡ | 49/49 ‡‡ |
 
 † Measured on Rakudo `v2026.08` and Raku++ `3.25.0`, which is also their floor:
 both reach the extension ABI through `rakupp-ext-load`. The two Raku++ counts
@@ -94,9 +94,9 @@ release answers the names itself, the Raku++ column runs the suites' "older
 Raku++" branch.
 
 ‡‡ `Math::Factorial` is measured on Rakudo `v2026.11` and a Raku++
-`5.11.0-224` development build, the first with `[*]` over a range as a product
-tree; on an older Raku++ the suite passes and the module is slower. It passes
-the same 37 checks on mutsu `v2026.11`.
+`5.12.0-106` development build. Raku++ is fast at `[*] 1..$n` from `5.12.0`;
+on `5.11.0` the suite passes and the module is slower. It passes the same 49
+checks on mutsu `v2026.11`.
 
 ## Layout
 
