@@ -2,7 +2,7 @@ use Test;
 use lib $*PROGRAM.parent(2).add('lib').Str;
 use Test::Laws;
 
-plan 34;
+plan 48;
 
 # The generator.
 ok rnd(10) ~~ ^10, 'rnd(n) is below n';
@@ -58,3 +58,25 @@ is counterexamples([2], -> $x { equal($x, 2) && near($x * 1e0, 3e0) })[0], "2\n 
     'in a chain of &&, the comparison that failed is the one reported';
 is counterexamples([2], -> $x { ('double' => equal($x * 2, 4), 'square' => equal($x ** 2, 5), 'odd' => $x % 2 == 1) })[0],
     "2\n        fails: square, odd\n        square: got 4, expected 5", 'named parts say which of them failed';
+
+# Strings and lists.
+ok strings.all ~~ Str && strings.grep(* eq '') && strings.grep(*.chars > 50), 'strings has the empty string and long ones';
+ok ascii-strings.all ~~ /^ <[a..zA..Z0..9\ ]>* $/, 'ascii-strings stays in ASCII';
+ok words-domain.all ~~ /^ \S+ $/, 'words-domain has no spaces and no empty word';
+ok int-lists.all ~~ Array && int-lists.grep(*.elems == 0) && int-lists.grep(*.elems > 3), 'int-lists has empty and longer lists';
+is counterexamples(int-lists, -> @a { @a.reverse.reverse.List eqv @a.List }).elems, 0, 'a list from lists-of is one argument';
+is counterexamples(['ab'], -> $s { same-str($s.uc, 'Ab') && alike($s.comb, 1) })[0], "\"ab\"\n        got \"AB\", expected \"Ab\" (as strings)",
+    'same-str and alike say what they got';
+
+
+# Awkward values.
+is counterexamples([Mu, 1], -> Mu $v { $v.defined }), ['Mu'], 'Mu may be in a domain';
+is lists-of([(1, 2),], :n(0))[1].elems, 1, 'a list of one tuple holds the tuple, not its parts';
+is counterexamples([(a => 1, b => 2),], -> $p, $q { $p.value > $q.value })[0], "\$(:a(1), :b(2))\n        \$p = :a(1), \$q = :b(2)", 'a tuple of pairs is named like any other';
+ok !same('a', 'b') && same('a', 'a') && !same('1', 1), 'same compares strings as values, not as numbers';
+
+# What code throws.
+ok throws-a({ die 'x' }) && throws-a({ 1 div 0 }, X::Numeric::DivideByZero), 'throws-a sees an exception and its type';
+ok !throws-a({ 42 }) && !throws-a({ die 'x' }, X::Numeric::DivideByZero), 'throws-a wants an exception, of the type asked for';
+ok throws-a({ (1, 2).map({ die 'late' }) }) && throws-a({ fail 'soft' }), 'throws-a reaches a lazy result and a Failure';
+ok !exception-of({ 1 }).defined, 'exception-of code that runs to the end is undefined';

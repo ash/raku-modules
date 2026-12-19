@@ -77,7 +77,7 @@ on one seed in ten must not make the result flicker. The edge values (zero, the
 
 | | |
 |---|---|
-| `law($name, @domain, &pred)` | Tries `&pred` on every value of `@domain`, prints one TAP line, returns whether the law held. A value that is a list is passed as several arguments. |
+| `law($name, @domain, &pred)` | Tries `&pred` on every value of `@domain`, prints one TAP line, returns whether the law held. A predicate of one parameter gets each value whole, also when it is a list; one of several parameters gets a tuple, one part each. It may answer with a truth value or with named parts, `('abs' => ..., 'sign' => ...)`, and then a broken law says which parts failed. |
 | `counterexamples(@domain, &pred, :$limit = 3)` | The values that break the law, written with `.raku`. Prints nothing. |
 | `table($name, @domain, &f, :&format)` | Not a law: prints the value of `&f` at every point, one tab-separated line each, when `LAWS_TABLE` is set. Two implementations' tables can be compared line by line. |
 | `done-laws` | Prints the plan and a summary, and exits with 1 if a law was broken. |
@@ -91,6 +91,8 @@ on one seed in ten must not make the result flicker. The edge values (zero, the
 | `finite-nums`, `nums`, `tame-nums` | Nums built exactly from a mantissa and a power of two; `nums` adds the infinities; `tame-nums` are of ordinary size |
 | `reals`, `finite-reals` | All of the above together. `NaN` is never included: add it where a law is about it. |
 | `complexes` | Complex numbers |
+| `strings`, `ascii-strings`, `words-domain` | Strings: edge cases (empty, spaces, line ends, combining marks, characters outside the BMP) and random ones; ASCII only; words without spaces |
+| `lists-of(@a, :$n, :$max)`, `int-lists` | Lists drawn from a domain, the empty list and repeats among them; `int-lists` holds small integers |
 | `pairs-of(@a, @b, :$n)`, `triples-of(@a, @b, @c, :$n)` | Samples of pairs and triples, since the full cross product is too large to be useful |
 | `rnd($n)`, `rnd-bits($bits)`, `one-of(@a)` | The generator itself, for building domains of your own |
 
@@ -98,10 +100,27 @@ on one seed in ten must not make the result flicker. The edge values (zero, the
 
 | | |
 |---|---|
+| `equal($a, $b)` | Equal by `==` |
 | `near($a, $b, :$tol = 1e-9)` | Equal up to rounding, for real and complex numbers |
 | `same($a, $b)` | The same value and the same type |
+| `same-str($a, $b)` | The same string |
+| `alike($a, $b)` | Equivalent by `eqv` |
+| `throws-a(&code, $type = Exception)` | The code throws, or fails with, an exception of that type |
+| `exception-of(&code)` | The exception itself, or `Nil` |
 | `is-nan($x)`, `is-neg-zero($x)` | What `==` cannot tell |
 | `show($v)`, `rounded($v)` | How a result is written in a table: exactly, or to ten significant digits |
+
+The first six return a false value that remembers both sides when they fail, so
+a broken law can say what it got and what it expected:
+
+```
+not ok 9 - a Cool object uses its Numeric
+        stated at cool-num.raku line 30
+    counterexample: 1
+        fails: abs, sign
+        abs: got 0e0, expected 1
+        sign: got 0, expected 1
+```
 
 ## See also
 

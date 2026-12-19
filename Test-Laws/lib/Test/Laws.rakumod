@@ -55,8 +55,8 @@ sub ints(Int :$n = 150) is export {
 }
 
 sub small-ints(Int :$max = 30) is export { (-$max .. $max).list }
-sub naturals(Int :$n = 150) is export { ints(:$n).map(*.abs).list }
-sub positives(Int :$n = 150) is export { ints(:$n).map(*.abs + 1).list }
+sub naturals(Int :$n = 150) is export { ints(:$n).map(*.abs).eager.List }
+sub positives(Int :$n = 150) is export { ints(:$n).map(*.abs + 1).eager.List }
 
 # Rats that stay Rats: denominators well under 64 bits.
 sub rats(Int :$n = 150) is export {
@@ -93,11 +93,11 @@ sub finite-nums(Int :$n = 150) is export {
     @v.grep({ $_ != Inf && $_ != -Inf }).list
 }
 
-sub nums(Int :$n = 150) is export { flat finite-nums(:$n), Inf, -Inf }
+sub nums(Int :$n = 150) is export { my @v = flat finite-nums(:$n), Inf, -Inf; @v.List }
 
 # Every real except NaN. finite-reals leaves the infinities out too.
-sub reals(Int :$n = 100) is export { flat ints(:$n), rats(:$n), nums(:$n) }
-sub finite-reals(Int :$n = 100) is export { flat ints(:$n), rats(:$n), finite-nums(:$n) }
+sub reals(Int :$n = 100) is export { my @v = flat ints(:$n), rats(:$n), nums(:$n); @v.List }
+sub finite-reals(Int :$n = 100) is export { my @v = flat ints(:$n), rats(:$n), finite-nums(:$n); @v.List }
 
 # Nums of ordinary size, for laws about functions that overflow or lose all precision at the ends.
 sub tame-nums(Int :$n = 150) is export {
@@ -114,13 +114,54 @@ sub complexes(Int :$n = 100) is export {
 
 # Samples of pairs and triples. The full cross product is too large to be useful.
 sub pairs-of(@a, @b, Int :$n = 400) is export {
-    my @v; @v.push: (one-of(@a), one-of(@b)) for ^$n; @v.List
+    my @x := @a.eager.List; my @y := @b.eager.List;
+    my @v; @v.push: (one-of(@x), one-of(@y)) for ^$n; @v.List
 }
 sub triples-of(@a, @b, @c, Int :$n = 400) is export {
-    my @v; @v.push: (one-of(@a), one-of(@b), one-of(@c)) for ^$n; @v.List
+    my @x := @a.eager.List; my @y := @b.eager.List; my @z := @c.eager.List;
+    my @v; @v.push: (one-of(@x), one-of(@y), one-of(@z)) for ^$n; @v.List
 }
 
 # ---- comparisons laws need ----
+
+# Strings: the empty one, one character, spaces and line ends, digits, mixed case,
+# characters outside ASCII and outside the BMP, a combining mark, and random ones.
+my @alphabet = flat 'a'..'z', 'A'..'Z', '0'..'9', ' ', ' ', '-', '_', '.', ',', 'é', 'ß', 'Ж', 'λ', '日', '€', '𝄞';
+sub strings(Int :$n = 150, Int :$max = 12) is export {
+    my @v = flat '', ' ', 'a', 'A', '0', 'ab', 'aa', 'Hello, World', '  padded  ', "tab\there", "two\nlines", "ends\n",
+         'ÀÉÎõü', 'straße', 'ǅ', 'ﬁn', 'Привет', '日本語', 'x𝄞y', "e\x[301]", '0123456789', 'a' x 100, 'ab' x 40,
+         (^$n).map({ (^rnd($max + 1)).map({ one-of(@alphabet) }).join });
+    @v.List
+}
+
+# Strings of ASCII letters, digits and spaces only.
+sub ascii-strings(Int :$n = 150, Int :$max = 12) is export {
+    my @plain = flat 'a'..'z', 'A'..'Z', '0'..'9', ' ';
+    my @v = flat '', ' ', 'a', 'Z', '7', 'abc', 'Hello World', 'aaa', 'a b  c',
+         (^$n).map({ (^rnd($max + 1)).map({ one-of(@plain) }).join });
+    @v.List
+}
+
+# Words: no spaces, never empty.
+sub words-domain(Int :$n = 150, Int :$max = 8) is export {
+    my @letters = flat 'a'..'z', 'A'..'Z', 'é', 'Ж';
+    my @v = flat 'a', 'B', 'word', 'Raku', 'ÉCOLE',
+         (^$n).map({ (^(1 + rnd($max))).map({ one-of(@letters) }).join });
+    @v.List
+}
+
+# Lists drawn from a domain: the empty list, one element, repeats, and random lengths.
+# Each is an Array held as one item, so a law takes it as one argument.
+sub lists-of(@a, Int :$n = 150, Int :$max = 8) is export {
+    my @all := @a.eager.List;
+    return ().list unless @all;
+    my @lists = [], [@all[0],], [@all[0], @all[0]], [@all[0] xx 5];
+    @lists.push: [ (^rnd($max + 1)).map({ @all[rnd(+@all)] }) ] for ^$n;
+    @lists.map({ $_.item }).eager.List
+}
+
+# Small lists of small integers, where repeats are common: for sort, unique, and the like.
+sub int-lists(Int :$n = 150, Int :$max = 8) is export { lists-of((-5 .. 5).list, :$n, :$max) }
 
 # What a comparison returns when it fails: false, and it remembers both sides, so a
 # broken law can say what it got. `a && b && c` gives back the first of these that failed.
@@ -153,10 +194,46 @@ sub equal($a, $b) is export {
     $a == $b || Mismatch.new(got => $a, want => $b)
 }
 
+# Equivalent by eqv: the same structure, types and values.
+sub alike($a, $b) is export {
+    $a eqv $b || Mismatch.new(got => $a, want => $b, how => 'by eqv')
+}
+
+# The same string.
+sub same-str($a, $b) is export {
+    $a eq $b || Mismatch.new(got => $a, want => $b, how => 'as strings')
+}
+
 # Same value and same type.
 sub same($a, $b) is export {
-    ($a.WHAT === $b.WHAT && ($a === $b || ($a != $a && $b != $b)))
+    ($a.WHAT === $b.WHAT && ($a === $b || ($a ~~ Numeric && $b ~~ Numeric && $a != $a && $b != $b)))
         || Mismatch.new(got => $a, want => $b, how => 'same type and value')
+}
+
+# What a piece of code throws: the exception, also when it came back as a Failure or was
+# waiting inside a lazy result; Nil when the code ran to the end. A group of compile
+# errors that holds just one gives that one.
+sub exception-of(&code) is export {
+    my $e;
+    {
+        my $r = code();
+        $r = $r.eager if $r ~~ Seq;
+        if $r ~~ Failure { $e = $r.exception; $r.so }
+        CATCH { default { $e = $_ } }
+    }
+    return Nil without $e;
+    if $e.^name eq 'X::Comp::Group' {
+        my @all = flat ($e.panic // Empty), $e.sorrows;
+        return @all[0] if @all == 1;
+    }
+    $e
+}
+
+# The code throws, or fails with, an exception of the given type.
+sub throws-a(&code, $type = Exception) is export {
+    my $e = exception-of(&code);
+    ($e.defined && $e ~~ $type)
+        || Mismatch.new(got => ($e.defined ?? $e.^name !! 'no exception'), want => $type.^name, how => 'thrown')
 }
 
 sub is-nan($x) is export { $x ~~ Num && $x != $x }
@@ -165,11 +242,11 @@ sub is-neg-zero($x) is export { $x ~~ Num && $x == 0 && atan2($x, -1e0) < 0 }
 # ---- the checker ----
 
 # The arguments of a law that takes several, each under the law's own name for it.
-sub named-arguments($x, &pred) {
+sub named-arguments(Mu $x, &pred) {
+    return Nil unless $x ~~ List;
     my @names = try &pred.signature.params.map(*.name).list;
-    my @values = $x ~~ List ?? $x.list !! ($x,);
-    return Nil unless @names > 1 && @names == @values && @names.all.chars > 1;
-    (@names Z @values).map(-> ($n, $v) { "$n = {$v.raku}" }).join(', ')
+    return Nil unless @names > 1 && @names == $x.elems && @names.all.chars > 1;
+    (^@names).map(-> $i { "@names[$i] = { $x[$i].raku }" }).join(', ')
 }
 
 # The values of a domain that break a law, each written out, with what it threw if it threw.
@@ -186,9 +263,12 @@ sub named-arguments($x, &pred) {
 sub counterexamples(@domain, &pred, Int :$limit = 3) is export {
     my @bad;
     my @all = @domain.eager;
-    for @all -> $x {
+    # A law of one argument takes each value whole, even when the value is a list;
+    # a law of several takes a tuple from pairs-of or triples-of, one part each.
+    my $spread = (try &pred.count) !== 1;
+    for @all -> Mu $x {
         $checked++;
-        my $r = try pred(|$x);
+        my $r = try $spread ?? pred(|$x) !! pred($x);
         my $err = $!;
         $err = $r.exception if !$err && $r ~~ Failure;
         my @details;
@@ -246,9 +326,10 @@ sub show($v) is export {
 sub table(Str $name, @domain, &f, :&format = &show) is export {
     my @all = @domain.eager;
     return unless $tables;
+    my $spread = (try &f.count) !== 1;
     announce;
-    for @all -> $x {
-        my $r = try f(|$x);
+    for @all -> Mu $x {
+        my $r = try $spread ?? f(|$x) !! f($x);
         my $err = $!;
         $err = $r.exception if !$err && $r ~~ Failure;
         my $out;
