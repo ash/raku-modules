@@ -1,0 +1,35 @@
+{
+  "auth": "zef:ash",
+  "authors": [
+    "Andrew Shitov"
+  ],
+  "build-depends": [
+  ],
+  "depends": [
+  ],
+  "description": "Property testing by laws: state a property as a predicate, try it on generated values, and get the values that break it; the generator is plain integer arithmetic, so one seed gives the same values on every Raku implementation",
+  "license": "Artistic-2.0",
+  "meta-version": 0,
+  "name": "Test::Laws",
+  "provides": {
+    "Test::Laws": "lib/Test/Laws.rakumod"
+  },
+  "raku": "6.d",
+  "resources": [
+  ],
+  "source-url": "https://github.com/ash/raku-modules/tree/main/Test-Laws",
+  "support": {
+    "source": "https://github.com/ash/raku-modules/tree/main/Test-Laws"
+  },
+  "tags": [
+    "testing",
+    "property-based",
+    "laws",
+    "Raku++",
+    "Rakudo"
+  ],
+  "test-depends": [
+    "Test"
+  ],
+  "version": "0.0.1"
+}

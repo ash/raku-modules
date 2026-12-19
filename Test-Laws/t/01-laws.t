@@ -1,0 +1,60 @@
+use Test;
+use lib $*PROGRAM.parent(2).add('lib').Str;
+use Test::Laws;
+
+plan 34;
+
+# The generator.
+ok rnd(10) ~~ ^10, 'rnd(n) is below n';
+ok (rnd(1000) xx 200).unique.elems > 100, 'rnd is not constant';
+ok rnd-bits(200) < 2 ** 200, 'rnd-bits(b) has at most b bits';
+ok (rnd-bits(8) xx 300).max < 256, 'rnd-bits(8) stays below 256';
+ok laws-seed() ~~ Int && laws-seed() >= 0, 'there is always a seed';
+{
+    my $lib = $*PROGRAM.parent(2).add('lib').Str;
+    my $code = 'use Test::Laws; print laws-seed, " ", rnd(1000000), " ", rnd(1000000)';
+    my &with-seed = -> $seed { my %env = %*ENV; %env<LAWS_SEED> = $seed; run($*EXECUTABLE, '-I', $lib, '-e', $code, :out, :%env).out.slurp(:close) };
+    is with-seed('12345').words[0], '12345', 'LAWS_SEED sets the seed';
+    is with-seed('12345'), with-seed('12345'), 'the same seed draws the same numbers';
+    isnt with-seed('12345'), with-seed('54321'), 'another seed draws other numbers';
+    my %both = %*ENV; %both<LAWS_SEED> = '12345';
+    is run($*EXECUTABLE, '-I', $lib, '-e', $code, '--seed=777', :out, :env(%both)).out.slurp(:close).words[0], '777',
+        '--seed=N on the command line sets the seed, ahead of LAWS_SEED';
+    my %env = %*ENV; %env<LAWS_SEED>:delete;
+    my @two = (^2).map({ run($*EXECUTABLE, '-I', $lib, '-e', $code, :out, :%env).out.slurp(:close) });
+    isnt @two[0], @two[1], 'with no LAWS_SEED, two runs differ';
+}
+ok one-of(<a b c>) eq any(<a b c>), 'one-of picks an element';
+
+# The domains.
+ok ints.all ~~ Int, 'ints are Ints';
+ok ints.first(*.abs > 2 ** 64).defined && ints.first(0).defined, 'ints reach past 64 bits and include 0';
+ok rats.all ~~ Rat, 'rats are Rats';
+ok small-rats.all ~~ Rat, 'small-rats are Rats';
+ok finite-nums.all ~~ Num && !finite-nums.first({ $_ != $_ || .abs == Inf }).defined, 'finite-nums are finite Nums';
+ok nums.first(Inf).defined && nums.first(-Inf).defined, 'nums include the infinities';
+ok naturals.min >= 0 && positives.min >= 1, 'naturals start at 0 and positives at 1';
+ok complexes.all ~~ Complex, 'complexes are Complex';
+is pairs-of(ints, rats, :n(50)).elems, 50, 'pairs-of gives the number asked for';
+ok pairs-of(ints, rats, :n(50)).map({ .[0] ~~ Int && .[1] ~~ Rat }).all, 'a pair has one value of each domain';
+is triples-of(1 .. 3, 4 .. 6, 7 .. 9, :n(20)).map(*.elems).unique, (3,), 'triples-of gives triples';
+
+# The comparisons.
+ok near(0.1e0 + 0.2e0, 0.3e0) && !near(1, 1.001) && near(1 + 2i, Complex.new(1, 2 + 1e-12)), 'near allows rounding and nothing more';
+ok same(1, 1) && !same(1, 1e0) && same(NaN, NaN), 'same wants the type as well as the value';
+ok is-nan(NaN) && !is-nan(1e0) && is-neg-zero(-0e0) && !is-neg-zero(0e0), 'is-nan and is-neg-zero';
+
+# The checker.
+is-deeply counterexamples(ints, -> $n { $n + 0 == $n }), [], 'a true law has no counterexamples';
+is-deeply counterexamples([1, 2, 3, 4], -> $n { $n < 3 }), ['3', '4'], 'a false law names the values that break it';
+is counterexamples((1 .. 100).list, -> $n { $n < 0 }, :limit(5)).elems, 5, 'the number of counterexamples is limited';
+like counterexamples([0], -> $n { 1 div $n == 1 })[0], /^ '0' .* 'X::'/, 'a law that throws is broken, and says what was thrown';
+
+# Saying more about a broken law.
+is counterexamples([(1, 2),], -> $a, $b { $a > $b })[0], "\$(1, 2)\n        \$a = 1, \$b = 2", 'the arguments of a law that takes several are named';
+is-deeply counterexamples([4], { $_ < 3 }), ['4'], 'a law of one argument shows just the value';
+is counterexamples([2], -> $x { equal $x * 2, 5 })[0], "2\n        got 4, expected 5", 'equal says what it got and what it expected';
+is counterexamples([2], -> $x { equal($x, 2) && near($x * 1e0, 3e0) })[0], "2\n        got 2e0, expected 3e0 (up to rounding)",
+    'in a chain of &&, the comparison that failed is the one reported';
+is counterexamples([2], -> $x { ('double' => equal($x * 2, 4), 'square' => equal($x ** 2, 5), 'odd' => $x % 2 == 1) })[0],
+    "2\n        fails: square, odd\n        square: got 4, expected 5", 'named parts say which of them failed';
