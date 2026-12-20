@@ -4,7 +4,7 @@ Testing by laws.
 
 ## Version
 
-0.0.2
+0.0.3
 
 ## Synopsis
 
@@ -93,7 +93,7 @@ on one seed in ten must not make the result flicker. The edge values (zero, the
 | `complexes` | Complex numbers |
 | `strings`, `ascii-strings`, `words-domain` | Strings: edge cases (empty, spaces, line ends, combining marks, characters outside the BMP) and random ones; ASCII only; words without spaces |
 | `lists-of(@a, :$n, :$max)`, `int-lists` | Lists drawn from a domain, the empty list and repeats among them; `int-lists` holds small integers |
-| `pairs-of(@a, @b, :$n)`, `triples-of(@a, @b, @c, :$n)` | Samples of pairs and triples, since the full cross product is too large to be useful |
+| `pairs-of(@a, @b, :$n)`, `triples-of(@a, @b, @c, :$n)` | Pairs and triples: all of them when there are at most `$n` (1,000 when it is left out), otherwise `$n` (400) drawn at random |
 | `rnd($n)`, `rnd-bits($bits)`, `one-of(@a)` | The generator itself, for building domains of your own |
 
 ### The comparisons

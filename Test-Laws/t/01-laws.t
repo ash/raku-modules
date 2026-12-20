@@ -2,7 +2,7 @@ use Test;
 use lib $*PROGRAM.parent(2).add('lib').Str;
 use Test::Laws;
 
-plan 54;
+plan 61;
 
 # The generator.
 ok rnd(10) ~~ ^10, 'rnd(n) is below n';
@@ -38,6 +38,10 @@ ok complexes.all ~~ Complex, 'complexes are Complex';
 is pairs-of(ints, rats, :n(50)).elems, 50, 'pairs-of gives the number asked for';
 ok pairs-of(ints, rats, :n(50)).map({ .[0] ~~ Int && .[1] ~~ Rat }).all, 'a pair has one value of each domain';
 is triples-of(1 .. 3, 4 .. 6, 7 .. 9, :n(20)).map(*.elems).unique, (3,), 'triples-of gives triples';
+is pairs-of(1 .. 30, 1 .. 30).map(*.join(' ')).unique.elems, 900, 'every pair, when there are few';
+is triples-of(<a b>, (1, 2), (3, 4)).elems, 8, 'and every triple';
+is pairs-of(1 .. 100, 1 .. 100).elems, 400, 'of many pairs 400 are drawn';
+is-deeply pairs-of([[1, 2], [3]], ('x',)).map(*.[0]).List, ([1, 2], [3]), 'a list in a domain stays one value';
 
 # The comparisons.
 ok near(0.1e0 + 0.2e0, 0.3e0) && !near(1, 1.001) && near(1 + 2i, Complex.new(1, 2 + 1e-12)), 'near allows rounding and nothing more';
@@ -75,6 +79,12 @@ is lists-of([(1, 2),], :n(0))[1].elems, 1, 'a list of one tuple holds the tuple,
 is counterexamples([(a => 1, b => 2),], -> $p, $q { $p.value > $q.value })[0], "\$(:a(1), :b(2))\n        \$p = :a(1), \$q = :b(2)", 'a tuple of pairs is named like any other';
 ok !same('a', 'b') && same('a', 'a') && !same('1', 1), 'same compares strings as values, not as numbers';
 
+# A value that cannot be printed breaks its law only, not the run.
+my class Sour { method raku { die 'no text' }; method gist { die 'nor this' } }
+is counterexamples([1], -> $x { alike(Sour.new, 2) })[0], "1\n        got a Sour that cannot be written (X::AdHoc), expected 2 (by eqv)",
+    'a result that cannot be printed is named by its type';
+is counterexamples([Sour.new], -> $x { False })[0], 'a Sour that cannot be written (X::AdHoc)', 'and so is such a value of the domain';
+
 # What code throws.
 ok throws-a({ die 'x' }) && throws-a({ 1 div 0 }, X::Numeric::DivideByZero), 'throws-a sees an exception and its type';
 ok !throws-a({ 42 }) && !throws-a({ die 'x' }, X::Numeric::DivideByZero), 'throws-a wants an exception, of the type asked for';
@@ -93,4 +103,10 @@ is-deeply counterexamples([0], -> $x { $x }), ['0'], 'a value that counts as fal
     my $lib = $*PROGRAM.parent(2).add('lib').Str;
     my $out = run($*EXECUTABLE, '-I', $lib, '-e', 'use Test::Laws; law "of nothing", ().List, -> $x { True }; done-laws', :out).out.slurp(:close);
     like $out, /'not ok 1 - of nothing' .* 'nothing to check'/, 'a law that tries nothing does not hold';
+}
+{
+    my $lib = $*PROGRAM.parent(2).add('lib').Str;
+    my %env = %*ENV; %env<LAWS_TABLE> = '1';
+    my $out = run($*EXECUTABLE, '-I', $lib, '-e', 'use Test::Laws; table "kinds", (1, 2), -> $n { $n == 1 ?? Failure !! 5 }; done-laws', :out, :%env).out.slurp(:close);
+    ok $out.contains("kinds\t1\t") && $out.contains("kinds\t2\tInt 5"), 'a table goes on after the type Failure itself';
 }

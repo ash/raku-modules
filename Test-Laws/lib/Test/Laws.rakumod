@@ -112,14 +112,23 @@ sub complexes(Int :$n = 100) is export {
     @v
 }
 
-# Samples of pairs and triples. The full cross product is too large to be useful.
-sub pairs-of(@a, @b, Int :$n = 400) is export {
+# Pairs and triples: every one there is when they are few, so that any two values do meet;
+# otherwise $n drawn at random, since the full cross product is too large to be useful.
+# Few means no more than $n, or no more than a thousand when $n is left out.
+sub few(Int $all, $n) { $all <= ($n // 1000) }
+sub pairs-of(@a, @b, Int :$n) is export {
     my @x := @a.eager.List; my @y := @b.eager.List;
-    my @v; @v.push: (one-of(@x), one-of(@y)) for ^$n; @v.List
+    my @v;
+    if few(@x * @y, $n) { for ^@x -> $i { for ^@y -> $j { @v.push: (@x[$i], @y[$j]) } } }
+    else { @v.push: (one-of(@x), one-of(@y)) for ^($n // 400) }
+    @v.List
 }
-sub triples-of(@a, @b, @c, Int :$n = 400) is export {
+sub triples-of(@a, @b, @c, Int :$n) is export {
     my @x := @a.eager.List; my @y := @b.eager.List; my @z := @c.eager.List;
-    my @v; @v.push: (one-of(@x), one-of(@y), one-of(@z)) for ^$n; @v.List
+    my @v;
+    if few(@x * @y * @z, $n) { for ^@x -> $i { for ^@y -> $j { for ^@z -> $k { @v.push: (@x[$i], @y[$j], @z[$k]) } } } }
+    else { @v.push: (one-of(@x), one-of(@y), one-of(@z)) for ^($n // 400) }
+    @v.List
 }
 
 # ---- comparisons laws need ----
@@ -163,6 +172,14 @@ sub lists-of(@a, Int :$n = 150, Int :$max = 8) is export {
 # Small lists of small integers, where repeats are common: for sort, unique, and the like.
 sub int-lists(Int :$n = 150, Int :$max = 8) is export { lists-of((-5 .. 5).list, :$n, :$max) }
 
+# A value as a counterexample shows it. Some cannot be written: the lines of a file that is
+# closed by now, or an object whose .raku is what is broken. The law is broken all the same,
+# and the laws after it still have to run.
+sub written(Mu $v) {
+    my $text = try $v.raku;
+    $text.defined ?? $text !! "a {$v.^name} that cannot be written" ~ ($! ?? " ({$!.^name})" !! '')
+}
+
 # What a comparison returns when it fails: false, and it remembers both sides, so a
 # broken law can say what it got. `a && b && c` gives back the first of these that failed.
 class Mismatch is export {
@@ -170,7 +187,7 @@ class Mismatch is export {
     has $.want;
     has Str $.how = '';
     method Bool(--> False) { }
-    method gist { "got {$!got.raku}, expected {$!want.raku}" ~ ($!how ?? " ($!how)" !! '') }
+    method gist { "got {written($!got)}, expected {written($!want)}" ~ ($!how ?? " ($!how)" !! '') }
 }
 
 sub close-enough($a, $b, $tol) {
@@ -246,7 +263,7 @@ sub named-arguments(Mu $x, &pred) {
     return Nil unless $x ~~ List;
     my @names = try &pred.signature.params.map(*.name).list;
     return Nil unless @names > 1 && @names == $x.elems && @names.all.chars > 1;
-    (^@names).map(-> $i { "@names[$i] = { $x[$i].raku }" }).join(', ')
+    (^@names).map(-> $i { "@names[$i] = { written($x[$i]) }" }).join(', ')
 }
 
 # What cannot be an answer. Only True, False, a junction of them and what a comparison
@@ -278,7 +295,7 @@ sub counterexamples(@domain, &pred, Int :$limit = 3) is export {
         $checked++;
         my $r = try $spread ?? pred(|$x) !! pred($x);
         my $err = $!;
-        $err = $r.exception if !$err && $r ~~ Failure;
+        $err = $r.exception if !$err && $r.DEFINITE && $r ~~ Failure;    # not for the type itself
         my @details;
         my $held;
         if $err {
@@ -301,7 +318,7 @@ sub counterexamples(@domain, &pred, Int :$limit = 3) is export {
             @details.push: $r.gist if $r ~~ Mismatch;
         }
         unless $held {
-            my $line = $x.raku;
+            my $line = written($x);
             $line ~= "  ({$err.^name}: {$err.message.lines[0] // ''})" if $err;
             @details.unshift: $_ with named-arguments($x, &pred);
             @bad.push: ($line, |@details.map({ "        $_" })).join("\n");
@@ -353,14 +370,14 @@ sub table(Str $name, @domain, &f, :&format = &show) is export {
     for @all -> Mu $x {
         my $r = try $spread ?? f(|$x) !! f($x);
         my $err = $!;
-        $err = $r.exception if !$err && $r ~~ Failure;
+        $err = $r.exception if !$err && $r.DEFINITE && $r ~~ Failure;    # not for the type itself
         my $out;
         if $err { $out = "throws {$err.^name}" }
         else {
             $out = try format($r);
             $out = "cannot be written: {$!.^name}" if $!;
         }
-        say "T\t$name\t{$x.raku}\t$out";
+        say "T\t$name\t{written($x)}\t$out";
     }
 }
 
