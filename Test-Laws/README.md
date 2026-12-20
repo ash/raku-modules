@@ -4,16 +4,24 @@ Testing by laws.
 
 ## Version
 
-0.0.3
+0.0.4
 
 ## Synopsis
 
 ```raku
 use Test::Laws;
 
-law 'abs(-x) == abs(x)',             reals, -> $x { (-$x).abs == $x.abs };
-law 'a + b == b + a',                pairs-of(ints, rats), -> $a, $b { $a + $b == $b + $a };
-law 'sqrt(x)**2 is x',               tame-nums, -> $x { near $x.sqrt ** 2, $x };
+law 'abs(-x) == abs(x)',
+    reals,
+    -> $x { (-$x).abs == $x.abs };
+
+law 'a + b == b + a',
+    pairs-of(ints, rats),
+    -> $a, $b { $a + $b == $b + $a };
+
+law 'sqrt(x)**2 is x',
+    tame-nums,
+    -> $x { near $x.sqrt ** 2, $x };
 
 done-laws;
 ```
