@@ -2,7 +2,7 @@ use Test;
 use lib $*PROGRAM.parent(2).add('lib').Str;
 use Test::Laws;
 
-plan 48;
+plan 54;
 
 # The generator.
 ok rnd(10) ~~ ^10, 'rnd(n) is below n';
@@ -80,3 +80,17 @@ ok throws-a({ die 'x' }) && throws-a({ 1 div 0 }, X::Numeric::DivideByZero), 'th
 ok !throws-a({ 42 }) && !throws-a({ die 'x' }, X::Numeric::DivideByZero), 'throws-a wants an exception, of the type asked for';
 ok throws-a({ (1, 2).map({ die 'late' }) }) && throws-a({ fail 'soft' }), 'throws-a reaches a lazy result and a Failure';
 ok !exception-of({ 1 }).defined, 'exception-of code that runs to the end is undefined';
+
+# Answers that could never be false, and laws that try nothing.
+is counterexamples([2], -> $x { $x > 5 ?? True !! -1 })[0], "2\n        answers with Int, which is always true: an answer is True or False",
+    'a number is no answer';
+is counterexamples([2], -> $x { ('list' => $x.list, 'less' => $x < 5) })[0],
+    "2\n        fails: list\n        list: answers with List, which is always true: an answer is True or False", 'nor is a list, in a named part';
+is counterexamples([1, 2], -> $x { 'small' => $x < 2 })[0], "2\n        fails: small", 'a single part is checked like several';
+is-deeply counterexamples([1, 2], -> $x { $x == 1 | 2 }), [], 'a junction is an answer';
+is-deeply counterexamples([0], -> $x { $x }), ['0'], 'a value that counts as false breaks the law as before';
+{
+    my $lib = $*PROGRAM.parent(2).add('lib').Str;
+    my $out = run($*EXECUTABLE, '-I', $lib, '-e', 'use Test::Laws; law "of nothing", ().List, -> $x { True }; done-laws', :out).out.slurp(:close);
+    like $out, /'not ok 1 - of nothing' .* 'nothing to check'/, 'a law that tries nothing does not hold';
+}

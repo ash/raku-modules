@@ -4,7 +4,7 @@ Testing by laws.
 
 ## Version
 
-0.0.1
+0.0.2
 
 ## Synopsis
 
@@ -77,7 +77,7 @@ on one seed in ten must not make the result flicker. The edge values (zero, the
 
 | | |
 |---|---|
-| `law($name, @domain, &pred)` | Tries `&pred` on every value of `@domain`, prints one TAP line, returns whether the law held. A predicate of one parameter gets each value whole, also when it is a list; one of several parameters gets a tuple, one part each. It may answer with a truth value or with named parts, `('abs' => ..., 'sign' => ...)`, and then a broken law says which parts failed. |
+| `law($name, @domain, &pred)` | Tries `&pred` on every value of `@domain`, prints one TAP line, returns whether the law held. A predicate of one parameter gets each value whole, also when it is a list; one of several parameters gets a tuple, one part each. It answers with `True` or `False`, with what a comparison below returned, or with named parts, `('abs' => ..., 'sign' => ...)`, and then a broken law says which parts failed. Any other answer that counts as true, such as `-1` or a list, could never fail, so it breaks the law and is named; so does an empty domain, where nothing was checked. |
 | `counterexamples(@domain, &pred, :$limit = 3)` | The values that break the law, written with `.raku`. Prints nothing. |
 | `table($name, @domain, &f, :&format)` | Not a law: prints the value of `&f` at every point, one tab-separated line each, when `LAWS_TABLE` is set. Two implementations' tables can be compared line by line. |
 | `done-laws` | Prints the plan and a summary, and exits with 1 if a law was broken. |

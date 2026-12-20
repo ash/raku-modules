@@ -249,10 +249,18 @@ sub named-arguments(Mu $x, &pred) {
     (^@names).map(-> $i { "@names[$i] = { $x[$i].raku }" }).join(', ')
 }
 
+# What cannot be an answer. Only True, False, a junction of them and what a comparison
+# returns are; anything else that counts as true, such as -1, a list or an object, would
+# hold whatever the implementation did, so it breaks the law and is named.
+sub no-answer(Mu $v) {
+    return Nil if $v ~~ Bool || $v ~~ Mismatch || $v.WHAT === Junction || !$v;
+    "answers with {$v.^name}, which is always true: an answer is True or False"
+}
+
 # The values of a domain that break a law, each written out, with what it threw if it threw.
 #
-# A predicate may answer with one truth value, or with a list of named parts
-# ('abs' => ..., 'sign' => ...): the law holds when every part does.
+# A predicate may answer with one truth value, or with named parts
+# ('abs' => ..., 'sign' => ...), one or several: the law holds when every part does.
 #
 # The first line of a counterexample is the value. More may follow, indented: the
 # arguments by name, the parts that failed, and for a part (or a whole answer) that
@@ -276,14 +284,20 @@ sub counterexamples(@domain, &pred, Int :$limit = 3) is export {
         if $err {
             $held = False;
         }
-        elsif $r ~~ Positional && $r.elems && $r.list.all ~~ Pair {
-            my @failed = $r.list.grep({ !.value });
+        elsif $r ~~ Pair || ($r ~~ Positional && $r.elems && $r.list.all ~~ Pair) {
+            my @parts = $r ~~ Pair ?? ($r,) !! $r.list;
+            my @failed = @parts.grep({ !.value || no-answer(.value) });
             $held = !@failed;
             @details.push: 'fails: ' ~ @failed.map(*.key).join(', ') if @failed;
-            @details.push: "{.key}: {.value.gist}" for @failed.grep({ .value ~~ Mismatch });
+            for @failed -> $part {
+                if $part.value ~~ Mismatch        { @details.push: "{$part.key}: {$part.value.gist}" }
+                orwith no-answer($part.value) -> $why { @details.push: "{$part.key}: $why" }
+            }
         }
         else {
-            $held = ?$r;
+            my $why = no-answer($r);
+            $held = ?$r && !$why;
+            @details.push: $_ with $why;
             @details.push: $r.gist if $r ~~ Mismatch;
         }
         unless $held {
@@ -298,10 +312,18 @@ sub counterexamples(@domain, &pred, Int :$limit = 3) is export {
 }
 
 # Tries a law on a domain and prints one TAP line. Returns whether the law held.
-sub law(Str $name, @domain, &pred --> Bool) is export {
+# A law with nothing to try it on has not been checked, so it does not hold.
+sub law(Str $name, @values, &pred --> Bool) is export {
     announce;
+    my @domain := @values.eager.List;
     my @bad = counterexamples(@domain, &pred);
     $laws++;
+    if !@domain {
+        $failed++;
+        say "not ok $laws - $name";
+        say "    nothing to check: the domain is empty";
+        return False;
+    }
     if @bad {
         $failed++;
         say "not ok $laws - $name";
