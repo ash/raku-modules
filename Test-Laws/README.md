@@ -127,6 +127,9 @@ not ok 9 - a Cool object uses its Numeric
 [RakuLaws](https://github.com/ash/rakulaws): the laws of Raku itself, written
 with this module and laid out as Roast is, to run on any Raku implementation.
 
+[Laws](https://github.com/FCO/Laws) by FCO: the same idea taken to proofs, laws
+about Raku code proved by a solver for every value instead of tried on many.
+
 ## Background
 
 - Inspired by [the message by SmokeMachine](https://irclogs.raku.org/raku/2026-12-18.html#17:18)
